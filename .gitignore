@@ -1,9 +1,13 @@
-# Ignore database
-data/weather.db
+# Secrets / local config
+.env
 
-# Ignore Python caches
+# Local data and logs
+data/*.db
+*.log
+
+# Python
 __pycache__/
 *.pyc
-
-# Ignore logs
-*.log
+.venv/
+venv/
+.pytest_cache/

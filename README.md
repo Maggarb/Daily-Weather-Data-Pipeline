@@ -1,121 +1,60 @@
-# Weather Data Pipeline 
+# Daily Weather Data Pipeline
 
-## Overview
-
-This project implements an **ETL (Extract–Transform–Load) data pipeline** that retrieves real-time weather data from an external API, processes it, and stores the results in a local **SQLite** database.
-
----
+A small ETL pipeline that pulls current weather from the free
+[Open-Meteo](https://open-meteo.com/) API, validates it, and stores it in SQLite.
+Built to practise reliable, testable data pipelines.
 
 ## Architecture
 
-The pipeline follows a standard ETL workflow:
-
 ```
-Extract → Transform → Load
+Open-Meteo API --> extract --> transform --> load --> SQLite (data/weather.db)
+                   (retries)   (validation)  (idempotent)
+                        \__________ logging (console + pipeline.log) __________/
 ```
 
-### Components
+| Step | File | What it does |
+|---|---|---|
+| Config | `pipeline/config.py` | Reads `LATITUDE`, `LONGITUDE`, `DB_PATH` from `.env` |
+| Extract | `pipeline/extract.py` | HTTP request with timeout, status check and retries with backoff |
+| Transform | `pipeline/transform.py` | Parses the response and rejects impossible values |
+| Load | `pipeline/load.py` | Inserts one row per observation; running twice never duplicates |
+| Run | `pipeline/run_pipeline.py` | Runs the steps; exits with code 1 on failure so a scheduler can detect it |
 
-* **Extract** – Fetches weather data from a public weather API
-* **Transform** – Cleans and structures the raw API response
-* **Load** – Stores processed data in an SQLite database
-* **Logging** – Tracks pipeline execution and errors
-
----
-
-## Repository Setup
-
-### 1. Clone the repository
+## Setup
 
 ```bash
 git clone https://github.com/Maggarb/Daily-Weather-Data-Pipeline
-cd weather-pipeline
-```
-
----
-
-### 2. Install dependencies
-
-It is recommended to use a virtual environment.
-
-```bash
+cd Daily-Weather-Data-Pipeline
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env                                 # then edit the coordinates
 ```
 
----
-
-### 3. Configure environment variables
-
-Create a `.env` file in the project root:
-
-```
-LATITUDE=64.1466
-LONGITUDE=-21.9426
-```
-
----
-
-## Running the Pipeline
-
-Execute the pipeline:
+## Run
 
 ```bash
-python -m pipeline.run_pipeline
+python -m pipeline.run_pipeline    # fetch and store one observation
+python check_db.py                 # print stored rows
+python -m analysis.visualize       # plot temperature over time
 ```
 
-The pipeline will:
-
-1. Fetch current weather data
-2. Transform the API response
-3. Store results in `data/weather.db`
-
----
-
-## Checking Stored Data
-
-To view stored weather records:
+## Test
 
 ```bash
-python check_db.py
+pytest -v
 ```
 
-This prints all records currently saved in the database.
+Tests cover transformation and validation, idempotent loading, and API retry behaviour.
+They run automatically on every push through GitHub Actions.
 
----
+## Design decisions
 
-## Logging
+- **Idempotent load:** a unique index on `(timestamp, latitude, longitude)` plus `INSERT OR IGNORE`.
+- **Fail loudly:** errors are logged with a traceback and the process exits non-zero.
+- **Data quality:** values outside physical ranges are rejected before they reach the database.
 
-Pipeline execution logs include:
+## Roadmap
 
-* pipeline start and completion
-* successful data loading
-* error handling and failures
-
-Logging helps monitor pipeline reliability and simplifies debugging.
-
----
-## Data Analysis & Visualization 
-
-In addition to the ETL pipeline, this project includes a **data analysis module** that reads stored weather data from the SQLite database and generates visualizations.
-
-The `analysis/visualize.py` script:
-
-1. Connects to the SQLite database (`data/weather.db`)  
-2. Loads weather records into a Pandas DataFrame  
-3. Converts timestamps to proper datetime format  
-4. Plots temperature trends over time using Matplotlib  
-
-### Example Usage
-
-Run the visualization script: ```py analysis/visualize.py ```
-
-## Technologies Used
-
-* Python
-* SQLite
-* python-dotenv
-* REST API integration
-* Standard Python logging module
-
-
-
+- [ ] Docker and PostgreSQL
+- [ ] dbt models (staging, daily and monthly aggregates) with tests
+- [ ] Scheduling and backfills with Airflow
