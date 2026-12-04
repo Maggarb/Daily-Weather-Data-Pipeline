@@ -1,41 +1,34 @@
 import logging
-import sqlite3
-from contextlib import closing
-from pathlib import Path
+
+import psycopg
 
 CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS weather (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp TEXT NOT NULL,
-    latitude REAL NOT NULL,
-    longitude REAL NOT NULL,
-    temperature REAL,
-    windspeed REAL
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    observed_at TIMESTAMP        NOT NULL,
+    latitude    DOUBLE PRECISION NOT NULL,
+    longitude   DOUBLE PRECISION NOT NULL,
+    temperature DOUBLE PRECISION,
+    windspeed   DOUBLE PRECISION,
+    loaded_at   TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    -- One observation per time and place -> running the pipeline twice is safe.
+    UNIQUE (observed_at, latitude, longitude)
 )
 """
 
-# One observation per time and place -> running the pipeline twice is safe.
-CREATE_UNIQUE_INDEX = """
-CREATE UNIQUE INDEX IF NOT EXISTS ux_weather_observation
-ON weather (timestamp, latitude, longitude)
-"""
-
 INSERT = """
-INSERT OR IGNORE INTO weather (timestamp, latitude, longitude, temperature, windspeed)
-VALUES (:timestamp, :latitude, :longitude, :temperature, :windspeed)
+INSERT INTO weather (observed_at, latitude, longitude, temperature, windspeed)
+VALUES (%(timestamp)s, %(latitude)s, %(longitude)s, %(temperature)s, %(windspeed)s)
+ON CONFLICT (observed_at, latitude, longitude) DO NOTHING
 """
 
 
-def load_weather(record, db_path):
+def load_weather(record, database_url):
     """Insert a record idempotently. Returns True if a new row was added."""
-    db_path = Path(db_path)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with closing(sqlite3.connect(db_path)) as conn:  # always closes the connection
-        with conn:  # commits on success, rolls back on error
-            conn.execute(CREATE_TABLE)
-            conn.execute(CREATE_UNIQUE_INDEX)
-            inserted = conn.execute(INSERT, record).rowcount == 1
+    # The "with" block commits on success, rolls back on error and always closes.
+    with psycopg.connect(database_url) as conn:
+        conn.execute(CREATE_TABLE)
+        inserted = conn.execute(INSERT, record).rowcount == 1
 
     if inserted:
         logging.info("Saved new observation for %s", record["timestamp"])
