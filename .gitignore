@@ -1,0 +1,13 @@
+# Secrets / local config
+.env
+
+# Local data and logs
+data/*.db
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
