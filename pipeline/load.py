@@ -1,53 +1,44 @@
-import sqlite3
 import logging
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
-DB_PATH = Path("data/weather.db")
+CREATE_TABLE = """
+CREATE TABLE IF NOT EXISTS weather (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    timestamp TEXT NOT NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    temperature REAL,
+    windspeed REAL
+)
+"""
+
+# One observation per time and place -> running the pipeline twice is safe.
+CREATE_UNIQUE_INDEX = """
+CREATE UNIQUE INDEX IF NOT EXISTS ux_weather_observation
+ON weather (timestamp, latitude, longitude)
+"""
+
+INSERT = """
+INSERT OR IGNORE INTO weather (timestamp, latitude, longitude, temperature, windspeed)
+VALUES (:timestamp, :latitude, :longitude, :temperature, :windspeed)
+"""
 
 
-def load_weather(data):
-    try:
-        logging.info("Loading data into SQLite")
+def load_weather(record, db_path):
+    """Insert a record idempotently. Returns True if a new row was added."""
+    db_path = Path(db_path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # connect (creates DB if missing)
-        conn = sqlite3.connect(DB_PATH)
-        cursor = conn.cursor()
+    with closing(sqlite3.connect(db_path)) as conn:  # always closes the connection
+        with conn:  # commits on success, rolls back on error
+            conn.execute(CREATE_TABLE)
+            conn.execute(CREATE_UNIQUE_INDEX)
+            inserted = conn.execute(INSERT, record).rowcount == 1
 
-        # create table if not exists
-        cursor.execute("""
-        CREATE TABLE IF NOT EXISTS weather (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT,
-            latitude REAL,
-            longitude REAL,
-            temperature REAL,
-            windspeed REAL
-        )
-        """)
-
-        # insert data
-        cursor.execute("""
-        INSERT INTO weather (
-            timestamp,
-            latitude,
-            longitude,
-            temperature,
-            windspeed
-        )
-        VALUES (?, ?, ?, ?, ?)
-        """, (
-            data["timestamp"],
-            data["latitude"],
-            data["longitude"],
-            data["temperature"],
-            data["windspeed"]
-        ))
-
-        conn.commit()
-        conn.close()
-
-        logging.info("Data saved to SQLite successfully")
-
-    except Exception as e:
-        logging.error(f"SQLite load failed: {e}")
-        raise
+    if inserted:
+        logging.info("Saved new observation for %s", record["timestamp"])
+    else:
+        logging.info("Observation for %s already stored, skipped", record["timestamp"])
+    return inserted
