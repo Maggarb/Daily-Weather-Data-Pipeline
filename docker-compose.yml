@@ -1,0 +1,33 @@
+# Local development setup. The passwords below are for local use only.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: weather
+      POSTGRES_PASSWORD: weather
+      POSTGRES_DB: weather
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weather -d weather"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-shot job: run it with "docker compose run --rm pipeline"
+  pipeline:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LATITUDE: ${LATITUDE:-64.1466}
+      LONGITUDE: ${LONGITUDE:--21.9426}
+      DATABASE_URL: postgresql://weather:weather@db:5432/weather
+    profiles: ["run"]
+
+volumes:
+  pgdata:
