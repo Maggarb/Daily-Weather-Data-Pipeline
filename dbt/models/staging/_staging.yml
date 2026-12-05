@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: stg_weather
+    description: Cleaned weather observations with explicit units. One row per observation.
+    columns:
+      - name: observation_id
+        data_tests: [unique, not_null]
+      - name: observed_at
+        description: Time of the observation in UTC.
+        data_tests: [not_null]
+      - name: temperature_c
+        data_tests: [not_null]
+      - name: windspeed_kmh
+        data_tests: [not_null]

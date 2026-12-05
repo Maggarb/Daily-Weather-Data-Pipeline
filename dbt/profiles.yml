@@ -1,0 +1,13 @@
+# Connection settings come from environment variables (local development defaults).
+weather:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DBT_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DBT_USER', 'weather') }}"
+      password: "{{ env_var('DBT_PASSWORD', 'weather') }}"
+      dbname: "{{ env_var('DBT_DBNAME', 'weather') }}"
+      schema: analytics
+      threads: 4

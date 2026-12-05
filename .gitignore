@@ -11,3 +11,8 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
