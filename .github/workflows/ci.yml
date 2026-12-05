@@ -27,3 +27,15 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: pytest -v
+      - name: Install dbt
+        run: pip install "dbt-core==1.12.8" "dbt-postgres==1.11.0"
+      - name: Seed sample data and run dbt models and tests
+        env:
+          DBT_HOST: localhost
+          DBT_USER: weather
+          DBT_PASSWORD: weather
+          DBT_DBNAME: weather_test
+          DBT_PROFILES_DIR: dbt
+        run: |
+          python -m scripts.seed_sample_data
+          dbt build --project-dir dbt
