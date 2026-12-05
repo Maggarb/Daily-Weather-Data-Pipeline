@@ -29,5 +29,25 @@ services:
       DATABASE_URL: postgresql://weather:weather@db:5432/weather
     profiles: ["run"]
 
+  # dbt transformations: "docker compose run --rm dbt build"
+  dbt:
+    build:
+      context: .
+      dockerfile: docker/dbt.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /dbt
+    volumes:
+      - ./dbt:/dbt
+    environment:
+      DBT_HOST: db
+      DBT_PORT: "5432"
+      DBT_USER: weather
+      DBT_PASSWORD: weather
+      DBT_DBNAME: weather
+      DBT_PROFILES_DIR: /dbt
+    profiles: ["run"]
+
 volumes:
   pgdata:

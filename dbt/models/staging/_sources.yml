@@ -1,0 +1,19 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Tables written by the Python pipeline.
+    schema: public
+    tables:
+      - name: weather
+        description: One row per weather observation fetched from the Open-Meteo API.
+        loaded_at_field: loaded_at
+        config:
+          freshness:
+            warn_after: {count: 2, period: day}
+            error_after: {count: 7, period: day}
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+          - name: observed_at
+            data_tests: [not_null]
