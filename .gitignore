@@ -16,3 +16,6 @@ venv/
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+
+# Airflow test environment
+.venv-airflow/

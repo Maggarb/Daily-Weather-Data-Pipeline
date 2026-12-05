@@ -39,3 +39,10 @@ jobs:
         run: |
           python -m scripts.seed_sample_data
           dbt build --project-dir dbt
+      - name: Check Airflow DAGs
+        run: |
+          pip install uv
+          uv venv .venv-airflow --python 3.12
+          uv pip install --python .venv-airflow/bin/python "apache-airflow==3.3.2" pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-3.3.2/constraints-3.12.txt"
+          .venv-airflow/bin/python -m pytest tests/test_dag.py -v
