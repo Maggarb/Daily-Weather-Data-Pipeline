@@ -13,6 +13,8 @@ Open-Meteo API --> extract --> transform --> load --> PostgreSQL: public.weather
                                                   staging.stg_weather (view, clean names and units)
                                                               |
                                           marts.daily_weather, marts.monthly_weather (tables)
+
+Airflow (hourly):  extract_and_load  -->  dbt_build
 ```
 
 | Step | File | What it does |
@@ -70,6 +72,31 @@ docker compose run --rm dbt source freshness   # warn if no new data arrived rec
 Data tests: uniqueness and not-null on keys, plus a custom test that fails if a temperature or windspeed is physically impossible.
 Monthly figures are computed from staging, not from the daily table, because an average of daily averages is wrong when days have different numbers of readings.
 
+## Schedule with Airflow
+
+An Airflow DAG (`dags/weather_pipeline.py`) runs the pipeline every hour and then rebuilds the dbt models:
+
+```
+extract_and_load  -->  dbt_build
+```
+
+```bash
+# once, only if your PostgreSQL volume already existed before Airflow was added:
+docker compose exec db psql -U weather -d weather -c "CREATE DATABASE airflow;"
+
+docker compose up -d airflow      # first start builds the image, which takes a few minutes
+# open http://localhost:8080      (no login: local development only)
+docker compose stop airflow       # stop it when you are done
+```
+
+- **Retries:** each task is retried twice, 5 minutes apart. The pipeline exits non-zero on failure, which is how Airflow knows a task failed.
+- **No overlapping runs:** `max_active_runs=1`. If a run is stuck retrying, the next hour waits.
+- **No catch-up:** the API returns only the current weather, so missed hours cannot be replayed (a real backfill would need Open-Meteo's historical API).
+- **Isolation:** the pipeline and dbt run in their own virtualenv inside the Airflow image, so their dependencies cannot clash with Airflow's.
+- **Metadata:** Airflow stores its state in an `airflow` database in the same PostgreSQL server.
+- The DAG only runs while your computer and Docker are on. Airflow's own Docker guide recommends giving Docker at least 4 GB of memory.
+- `docker compose up` here uses Airflow's `standalone` mode (all components in one container), which is meant for local use. A production setup would run the scheduler, API server and workers separately, with a real authentication manager and secrets.
+
 ## Test
 
 ```bash
@@ -78,7 +105,7 @@ pytest -v
 
 Unit tests cover transformation, validation and API retries. Integration tests run the load step against a real PostgreSQL
 (`TEST_DATABASE_URL`, a throwaway database) and are skipped if none is configured. GitHub Actions runs everything on every push,
-with a PostgreSQL service container. The same workflow then loads sample data and runs `dbt build`, so models and data tests are checked on every push.
+with a PostgreSQL service container. The same workflow then loads sample data and runs `dbt build`, and a separate step checks that the Airflow DAG imports, has the right task order and retries. Everything is checked on every push.
 
 ## Design decisions
 
@@ -90,10 +117,10 @@ with a PostgreSQL service container. The same workflow then loads sample data an
 
 ## Technologies
 
-Python, PostgreSQL, Docker, Docker Compose, dbt, requests, psycopg, pandas, matplotlib, pytest, GitHub Actions
+Python, PostgreSQL, Docker, Docker Compose, dbt, Apache Airflow, requests, psycopg, pandas, matplotlib, pytest, GitHub Actions
 
 ## Roadmap
 
 - [x] Docker and PostgreSQL
 - [x] dbt models (staging, daily and monthly aggregates) with tests
-- [ ] Scheduling and backfills with Airflow
+- [x] Scheduling with Airflow (hourly DAG: pipeline, then dbt)

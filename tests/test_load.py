@@ -27,7 +27,7 @@ RECORD = {
 @pytest.fixture(autouse=True)
 def clean_table():
     with psycopg.connect(TEST_DB) as conn:
-        conn.execute("DROP TABLE IF EXISTS weather")
+        conn.execute("DROP TABLE IF EXISTS weather CASCADE")  # CASCADE also drops dbt views built on it
 
 
 def count_rows():
