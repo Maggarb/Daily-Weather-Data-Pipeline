@@ -7,9 +7,12 @@ Built to practise reliable, testable, containerised data pipelines.
 ## Architecture
 
 ```
-Open-Meteo API --> extract --> transform --> load --> PostgreSQL (Docker)
-                   (retries)   (validation)  (idempotent)
-                        \__________ logging (console + pipeline.log) __________/
+Open-Meteo API --> extract --> transform --> load --> PostgreSQL: public.weather (raw)
+                   (retries)   (validation)  (idempotent)            |
+                        \__ logging __/                             v  dbt
+                                                  staging.stg_weather (view, clean names and units)
+                                                              |
+                                          marts.daily_weather, marts.monthly_weather (tables)
 ```
 
 | Step | File | What it does |
@@ -49,6 +52,24 @@ python check_db.py                 # print stored rows
 python -m analysis.visualize       # plot temperature over time
 ```
 
+## Transform with dbt
+
+dbt turns the raw `weather` table into documented, tested models. It runs in Docker, so you don't install it locally:
+
+```bash
+docker compose run --rm dbt build              # build all models and run all tests
+docker compose run --rm dbt source freshness   # warn if no new data arrived recently
+```
+
+| Layer | Model | What it is |
+|---|---|---|
+| Source | `raw.weather` | The table written by the Python pipeline, with `unique` and `not_null` tests |
+| Staging | `stg_weather` (view) | Renamed columns with explicit units (`temperature_c`, `windspeed_kmh`); times are UTC |
+| Marts | `daily_weather`, `monthly_weather` (tables) | Count, average, min and max temperature and windspeed per day / month and location |
+
+Data tests: uniqueness and not-null on keys, plus a custom test that fails if a temperature or windspeed is physically impossible.
+Monthly figures are computed from staging, not from the daily table, because an average of daily averages is wrong when days have different numbers of readings.
+
 ## Test
 
 ```bash
@@ -57,7 +78,7 @@ pytest -v
 
 Unit tests cover transformation, validation and API retries. Integration tests run the load step against a real PostgreSQL
 (`TEST_DATABASE_URL`, a throwaway database) and are skipped if none is configured. GitHub Actions runs everything on every push,
-with a PostgreSQL service container.
+with a PostgreSQL service container. The same workflow then loads sample data and runs `dbt build`, so models and data tests are checked on every push.
 
 ## Design decisions
 
@@ -69,10 +90,10 @@ with a PostgreSQL service container.
 
 ## Technologies
 
-Python, PostgreSQL, Docker, Docker Compose, requests, psycopg, pandas, matplotlib, pytest, GitHub Actions
+Python, PostgreSQL, Docker, Docker Compose, dbt, requests, psycopg, pandas, matplotlib, pytest, GitHub Actions
 
 ## Roadmap
 
 - [x] Docker and PostgreSQL
-- [ ] dbt models (staging, daily and monthly aggregates) with tests
+- [x] dbt models (staging, daily and monthly aggregates) with tests
 - [ ] Scheduling and backfills with Airflow
