@@ -10,7 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+      - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U weather -d weather"]
       interval: 5s
@@ -47,6 +47,48 @@ services:
       DBT_PASSWORD: weather
       DBT_DBNAME: weather
       DBT_PROFILES_DIR: /dbt
+    profiles: ["run"]
+
+  # Scheduler and web UI: "docker compose up -d airflow", then open http://localhost:8080
+  # "standalone" runs all Airflow components in one container: fine for local use, not for production.
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    command: standalone
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"        # only reachable from this computer
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./pipeline:/opt/airflow/project/pipeline
+      - ./utils:/opt/airflow/project/utils
+      - ./dbt:/opt/airflow/dbt
+    environment:
+      # Airflow itself (metadata is stored in the "airflow" database in PostgreSQL)
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://weather:weather@db:5432/airflow
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      # Local development only: no login screen, fixed secrets
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      AIRFLOW__API_AUTH__JWT_SECRET: local-development-only-secret
+      AIRFLOW__API__SECRET_KEY: local-development-only-secret
+      # The pipeline
+      LATITUDE: ${LATITUDE:-64.1466}
+      LONGITUDE: ${LONGITUDE:--21.9426}
+      DATABASE_URL: postgresql://weather:weather@db:5432/weather
+      # dbt
+      DBT_HOST: db
+      DBT_PORT: "5432"
+      DBT_USER: weather
+      DBT_PASSWORD: weather
+      DBT_DBNAME: weather
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      DBT_TARGET_PATH: /tmp/dbt-target
+      DBT_LOG_PATH: /tmp/dbt-logs
     profiles: ["run"]
 
 volumes:
