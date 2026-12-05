@@ -1,20 +1,19 @@
-"""Plot stored temperatures. Run with: python -m analysis.visualize"""
-import sqlite3
-from contextlib import closing
-
+"""Plot stored temperatures. Run with: py -m analysis.visualize"""
 import matplotlib.pyplot as plt
 import pandas as pd
+import psycopg
 
 from pipeline.config import load_config
 
 
 def main():
-    config = load_config()
-    with closing(sqlite3.connect(config.db_path)) as conn:
-        df = pd.read_sql("SELECT * FROM weather ORDER BY timestamp", conn)
+    with psycopg.connect(load_config().database_url) as conn:
+        rows = conn.execute(
+            "SELECT observed_at, temperature FROM weather ORDER BY observed_at"
+        ).fetchall()
 
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-    plt.plot(df["timestamp"], df["temperature"], marker="o")
+    df = pd.DataFrame(rows, columns=["observed_at", "temperature"])
+    plt.plot(df["observed_at"], df["temperature"], marker="o")
     plt.title("Temperature over time")
     plt.ylabel("Temperature (°C)")
     plt.xticks(rotation=45)

@@ -15,7 +15,7 @@ def run():
         config = load_config()
         raw = extract_weather(config.latitude, config.longitude)
         record = transform_weather(raw)
-        load_weather(record, config.db_path)
+        load_weather(record, config.database_url)
         logging.info("Pipeline finished successfully")
         return True
     except Exception:
